@@ -118,52 +118,69 @@ class Trip extends Model
      */
     public function hasOverlappingTrips(): bool
     {
-        // Check for overlapping driver trips
-        $driverOverlaps = Trip::where('driver_id', $this->driver_id)
-            ->where('id', '!=', $this->id) // Exclude this trip if it's already saved
-            ->where(function ($query) {
-                $query->where(function ($q) {
-                    // Trip starts during this trip
-                    $q->where('start_time', '>=', $this->start_time)
-                      ->where('start_time', '<', $this->end_time);
-                })->orWhere(function ($q) {
-                    // Trip ends during this trip
-                    $q->where('end_time', '>', $this->start_time)
-                      ->where('end_time', '<=', $this->end_time);
-                })->orWhere(function ($q) {
-                    // Trip encompasses this entire trip
-                    $q->where('start_time', '<=', $this->start_time)
-                      ->where('end_time', '>=', $this->end_time);
-                });
-            })
-            ->whereNotIn('status', [self::STATUS_CANCELLED]) // Ignore cancelled trips
-            ->exists();
+        // Create base query for driver overlaps
+        $driverQuery = Trip::where('driver_id', $this->driver_id);
 
-        if ($driverOverlaps) {
-            return true;
+        // Only exclude this trip if it has an ID (already saved)
+        if ($this->id) {
+            $driverQuery->where('id', '!=', $this->id);
         }
 
-        // Check for overlapping vehicle trips
-        $vehicleOverlaps = Trip::where('vehicle_id', $this->vehicle_id)
-            ->where('id', '!=', $this->id) // Exclude this trip if it's already saved
-            ->where(function ($query) {
-                $query->where(function ($q) {
-                    // Trip starts during this trip
-                    $q->where('start_time', '>=', $this->start_time)
-                      ->where('start_time', '<', $this->end_time);
-                })->orWhere(function ($q) {
-                    // Trip ends during this trip
-                    $q->where('end_time', '>', $this->start_time)
-                      ->where('end_time', '<=', $this->end_time);
-                })->orWhere(function ($q) {
-                    // Trip encompasses this entire trip
-                    $q->where('start_time', '<=', $this->start_time)
-                      ->where('end_time', '>=', $this->end_time);
-                });
-            })
-            ->whereNotIn('status', [self::STATUS_CANCELLED]) // Ignore cancelled trips
-            ->exists();
+        // Check for time overlaps
+        $driverQuery->where(function($query) {
+            $query->where(function($q) {
+                // Trip starts during our trip
+                $q->where('start_time', '>=', $this->start_time)
+                  ->where('start_time', '<', $this->end_time);
+            })->orWhere(function($q) {
+                // Trip ends during our trip
+                $q->where('end_time', '>', $this->start_time)
+                  ->where('end_time', '<=', $this->end_time);
+            })->orWhere(function($q) {
+                // Trip completely encompasses our trip
+                $q->where('start_time', '<=', $this->start_time)
+                  ->where('end_time', '>=', $this->end_time);
+            });
+        });
 
-        return $vehicleOverlaps;
+        // Exclude cancelled trips
+        $driverQuery->whereNotIn('status', [self::STATUS_CANCELLED]);
+
+        // Check if there are any overlapping driver trips
+        $hasDriverOverlap = $driverQuery->exists();
+
+        // Create base query for vehicle overlaps
+        $vehicleQuery = Trip::where('vehicle_id', $this->vehicle_id);
+
+        // Only exclude this trip if it has an ID (already saved)
+        if ($this->id) {
+            $vehicleQuery->where('id', '!=', $this->id);
+        }
+
+        // Check for time overlaps
+        $vehicleQuery->where(function($query) {
+            $query->where(function($q) {
+                // Trip starts during our trip
+                $q->where('start_time', '>=', $this->start_time)
+                  ->where('start_time', '<', $this->end_time);
+            })->orWhere(function($q) {
+                // Trip ends during our trip
+                $q->where('end_time', '>', $this->start_time)
+                  ->where('end_time', '<=', $this->end_time);
+            })->orWhere(function($q) {
+                // Trip completely encompasses our trip
+                $q->where('start_time', '<=', $this->start_time)
+                  ->where('end_time', '>=', $this->end_time);
+            });
+        });
+
+        // Exclude cancelled trips
+        $vehicleQuery->whereNotIn('status', [self::STATUS_CANCELLED]);
+
+        // Check if there are any overlapping vehicle trips
+        $hasVehicleOverlap = $vehicleQuery->exists();
+
+        // Return true if either driver or vehicle has an overlap
+        return $hasDriverOverlap || $hasVehicleOverlap;
     }
 }
